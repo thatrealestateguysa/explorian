@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full bg-gray-900">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Explorian Recruiter</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Load Alpine.js -->
+    <script src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    
+    <!-- Custom Styles for the Red/Grey Theme -->
+    <style>
+        body {
+            font-family: 'Arial', sans-serif;
+        }
+        /* Custom scrollbar for aesthetics */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #2d3748; /* gray-800 */
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #e53e3e; /* red-600 */
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #c53030; /* red-700 */
+        }
+        /* Style for the [x-cloak] attribute to prevent flicker on load */
+        [x-cloak] {
+            display: none !important;
+        }
+    </style>
+</head>
+<body class="h-full text-gray-200">
+    
+    <!-- Alpine.js Application Wrapper -->
+    <div x-data="recruiterApp()" x-init="init()" x-cloak class="flex flex-col h-screen">
+
+        <!-- Header -->
+        <header class="bg-gray-800 shadow-md sticky top-0 z-10">
+            <div class="container mx-auto px-4 sm:px-6 lg:px-8 py-4">
+                <div class="flex flex-col sm:flex-row justify-between sm:items-center">
+                    <h1 class="text-2xl font-bold text-white mb-3 sm:mb-0">Explorian Recruiter</h1>
+                    
+                    <div class="flex flex-col sm:flex-row gap-3">
+                        <!-- Search Bar -->
+                        <input type="text" x-model="searchTerm"
+                            class="w-full sm:w-64 bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-red-600"
+                            placeholder="Search Name or Agency...">
+                        
+                        <!-- Connect Button -->
+                        <button @click="showModal = true"
+                            class="bg-gray-700 text-white px-5 py-2 rounded-lg font-medium hover:bg-gray-600 transition duration-200">
+                            Sheet Connection Info
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Main Content Area -->
+        <main class="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
+            <div class="container mx-auto">
+                
+                <!-- Status Tabs -->
+                <div class="mb-6">
+                    <h2 class="text-xs text-gray-400 uppercase font-semibold mb-2">Primary Status</h2>
+                    <div class="flex flex-wrap gap-2">
+                        <button @click="currentStatus = 'All'"
+                            :class="currentStatus === 'All' ? 'bg-red-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'"
+                            class="px-4 py-2 rounded-lg font-medium text-sm transition duration-150">
+                            All <span x-text="contacts.length" class="ml-1 px-2 py-0.5 bg-gray-800 text-xs rounded-full"></span>
+                        </button>
+                        <template x-for="status in statuses" :key="status">
+                            <button @click="currentStatus = status"
+                                :class="currentStatus === status ? 'bg-red-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'"
+                                class="px-4 py-2 rounded-lg font-medium text-sm transition duration-150">
+                                <span x-text="status"></span>
+                                <span x-text="getStatusCount(status)" class="ml-1 px-2 py-0.5 bg-gray-800 text-xs rounded-full"></span>
+                            </button>
+                        </template>
+                    </div>
+                </div>
+
+                <!-- Main Dashboard Grid -->
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    
+                    <!-- Contacts Table (Left Side) -->
+                    <div class="lg:col-span-2 bg-gray-800 rounded-lg shadow-xl overflow-hidden">
+                        <div class="overflow-x-auto">
+                            <table class="w-full min-w-[1000px] text-left text-sm">
+                                <thead class="bg-gray-700 uppercase text-xs text-gray-400">
+                                    <tr>
+                                        <th class="p-4">Msg Type</th>
+                                        <th class="p-4">Status</th>
+                                        <th class="p-4">Notes</th>
+                                        <th class="p-4">Last Contact</th>
+                                        <th class="p-4">Name</th>
+                                        <th class="p-4">Surname</th>
+                                        <th class="p-4">Number</th>
+                                        <th class="p-4">Agency</th>
+                                        <th class="p-4">Send</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-gray-700">
+                                    <!-- Loading Message -->
+                                    <template x-if="isLoading">
+                                        <tr>
+                                            <td colspan="9" class="text-center p-12 text-gray-400">
+                                                <div class="font-semibold text-lg">Loading contacts from Google Sheet...</div>
+                                                <div class="text-sm">If this takes a long time, check the Google Script URL.</div>
+                                            </td>
+                                        </tr>
+                                    </template>
+
+                                    <!-- No Contacts Message -->
+                                    <template x-if="!isLoading && contacts.length === 0">
+                                        <tr>
+                                            <td colspan="9" class="text-center p-12 text-gray-400">
+                                                <div class="font-semibold text-lg">No contacts found.</div>
+                                                <div class="text-sm">Make sure your Google Sheet has data and the URL is correct.</div>
+                                            </td>
+                                        </tr>
+                                    </template>
+
+                                    <!-- Contact Rows -->
+                                    <template x-for="contact in filteredContacts()" :key="contact.id">
+                                        <tr class="hover:bg-gray-700 transition duration-150">
+                                            <td class="p-4">
+                                                <select x-model="contact.messageType" class="bg-gray-700 border border-gray-600 rounded-md px-2 py-1 focus:outline-none focus:ring-1 focus:ring-red-600">
+                                                    <option value="Event 1 - Win Win">Event 1 - Win Win</option>
+                                                    <option value="Recruit">Recruit</option>
+                                                    <option value="Custom Message">Custom Message</option>
+                                                </select>
+                                            </td>
+                                            <td class="p-4">
+                                                <select x-model="contact.status" @change="saveContact(contact)" class="bg-gray-700 border border-gray-600 rounded-md px-2 py-1 focus:outline-none focus:ring-1 focus:ring-red-600">
+                                                    <template x-for="status in statuses" :key="status">
+                                                        <option :value="status" x-text="status"></option>
+                                                    </template>
+                                                </select>
+                                            </td>
+                                            <td class="p-4">
+                                                <input type="text" x-model="contact.notes" @change="saveContact(contact)" @keydown.enter="saveContact(contact)" class="w-full bg-gray-700 border border-gray-600 rounded-md px-2 py-1 focus:outline-none focus:ring-1 focus:ring-red-600" placeholder="Add notes...">
+                                            </td>
+                                            <td class="p-4" x-text="contact.lastContact"></td>
+                                            <td class="p-4 font-medium text-white" x-text="contact.name"></td>
+                                            <td class="p-4" x-text="contact.surname"></td>
+                                            <td class="p-4" x-text="contact.cell"></td>
+                                            <td class="p-4" x-text="contact.agency"></td>
+                                            <td class="p-4">
+                                                <button @click="sendMessage(contact)"
+                                                    class="bg-green-600 text-white px-4 py-1.5 rounded-lg font-medium hover:bg-green-700 transition duration-150 text-xs">
+                                                    Send
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Message Editor (Right Side) -->
+                    <div class="lg:col-span-1 h-fit sticky top-24">
+                        <div class="bg-gray-800 rounded-lg shadow-xl p-6">
+                            <h3 class="text-lg font-semibold mb-4 text-white">Message Editor</h3>
+                            
+                            <!-- Template Selector -->
+                            <div class="mb-4">
+                                <label for="template" class="block text-sm font-medium text-gray-300 mb-1">Select Template</label>
+                                <select id="template" x-model="currentTemplateKey" @change="updateMessageContent()"
+                                    class="w-full bg-gray-700 border border-gray-600 rounded-md px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-red-600">
+                                    <option value="event1WinWin">Event 1 - Win Win</option>
+                                    <option value="recruit">Recruit</option>
+                                    <option value="custom">Custom Message</option>
+                                </select>
+                            </div>
+                            
+                            <!-- Message Content Box -->
+                            <div>
+                                <label for="message" class="block text-sm font-medium text-gray-300 mb-1">Message Content</label>
+                                <textarea id="message" x-model="messageContent" rows="18"
+                                    class="w-full bg-gray-700 border border-gray-600 rounded-md px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-red-600"
+                                    placeholder="Select a template or type a custom message..."></textarea>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+        </main>
+        
+        <!-- Google Sheet Connection Modal -->
+        <div x-show="showModal" @click.away="showModal = false" x-transition.opacity
+            class="fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center z-50 p-4">
+            <div class="bg-gray-800 rounded-lg shadow-2xl p-6 w-full max-w-lg" @click.stop>
+                <h3 class="text-lg font-semibold mb-4 text-white">Google Sheet Connection</h3>
+                <p class="text-gray-300 mb-6">
+                    This app is designed to connect to your Google Sheet via a Google Apps Script.
+                </p>
+                <p class="text-gray-300 mb-4">
+                    <strong class="font-semibold text-white">To Make It Work:</strong>
+                </p>
+                <ol class="list-decimal list-inside text-gray-300 mb-6 space-y-2">
+                    <li>Open your Google Sheet and go to `Extensions > Apps Script`.</li>
+                    <li>Paste the `Code.gs` backend script provided.</li>
+                    <li>`Deploy > New deployment` (as a `Web app`, with access for `Anyone`).</li>
+                    <li>Copy the `Web app URL` it gives you.</li>
+                    <li>Paste that URL into this HTML file, replacing `'PASTE_YOUR_GOOGLE_APPS_SCRIPT_URL_HERE'`.</li>
+                </ol>
+                <p class="text-green-400 font-bold mb-4" x-show="GOOGLE_SCRIPT_URL !== 'PASTE_YOUR_GOOGLE_APPS_SCRIPT_URL_HERE'">
+                    SUCCESS: Your Google Apps Script URL is connected!
+                </p>
+                <button @click="showModal = false" class="w-full bg-red-600 text-white px-5 py-2 rounded-lg font-medium hover:bg-red-700 transition duration-200">
+                    Close
+                </button>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- JavaScript Application Logic -->
+    <script>
+        // --- PASTE YOUR WEB APP URL HERE ---
+        // This is the URL you get after deploying the Google Apps Script.
+        const GOOGLE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxZCmNNLcJIberuxXFM2sMrXwN-oJ7Rv-TMZrtobzclFZWfJ_V4bMlaOpqE_ZkIqZmDwA/exec';
+    
+        function recruiterApp() {
+            return {
+                searchTerm: '',
+                showModal: false,
+                isLoading: true, // Start in loading state
+                
+                // All possible statuses from your sheet
+                statuses: [
+                    'To Contact', 'Whatsapp', 'Reply', 'Keen to meet', 'Cultivate', 
+                    'Invite to events', 'Not interested', 'No Whatsapp', 'Unsubscribe', 
+                    'Referred', 'Event Invite Sent', 'Event Invite Accepted'
+                ],
+                currentStatus: 'All',
+                
+                // Message Templates
+                templates: {
+                    event1WinWin: `[NAME], are you ready to close deals where everyone wins? 🤝\n\nYou are personally invited to an exclusive FREE Win-Win Negotiations Workshop at KW Explore on Wednesday, November 6th.\n\nThis is a full day of high-impact skills training, designed to elevate your game and grow your income (lunch is included!).\n\nSecure your spot before it fills up: https://explore.yourkwoffice.com/winwin-negotiations\n\nRegards, Dawie Team Leader at KW Explore Fourways.`,
+                    recruit: `Hi [NAME], Dawie here from KW Explore.\nI’m connecting with a few agents to compare what’s working and to share how we structure costs, coaching and lead gen so more of your commission stays with you. No pitch, just a short, numbers based business conversation to see if it’s useful.\nIf you’re open, reply YES and we’ll take it from there. If not, reply STOP and I won’t follow up.\n\nDawie\nTeam Leader at KW Explore\nhttps://thatrealestateguysa.kw.com/`,
+                    custom: `Write your custom message here...\n\nHi [NAME], `
+                },
+                currentTemplateKey: 'event1WinWin',
+                messageContent: ``, // Will be set on init
+                
+                // This will be filled from the Google Sheet
+                contacts: [], 
+                
+                // Function to initialize the app
+                init() {
+                    // Set initial message content
+                    this.messageContent = this.templates.event1WinWin;
+
+                    if (GOOGLE_SCRIPT_URL === 'PASTE_YOUR_GOOGLE_APPS_SCRIPT_URL_HERE') {
+                        console.error('ERROR: Google Apps Script URL not set.');
+                        this.showModal = true; // Show the modal to explain the problem
+                        this.isLoading = false;
+                        return;
+                    }
+                    
+                    // Fetch data from Google Sheet
+                    fetch(GOOGLE_SCRIPT_URL)
+                        .then(response => {
+                            if (!response.ok) {
+                                throw new Error('Network response was not ok');
+                            }
+                            return response.json();
+                        })
+                        .then(data => {
+                            if (data.error) {
+                                console.error('Error fetching data:', data.error);
+                                this.showModal = true; // Show modal on data error
+                            } else {
+                                this.contacts = data;
+                            }
+                            this.isLoading = false;
+                        })
+                        .catch(err => {
+                            console.error('Fetch error:', err);
+                            this.showModal = true; // Show modal on fetch error
+                            this.isLoading = false;
+                        });
+                },
+
+                // Function to get the count for a specific status
+                getStatusCount(status) {
+                    return this.contacts.filter(c => c.status === status).length;
+                },
+
+                // Function to filter contacts based on search and status
+                filteredContacts() {
+                    let filtered = this.contacts;
+
+                    // 1. Filter by Status
+                    if (this.currentStatus !== 'All') {
+                        filtered = filtered.filter(contact => contact.status === this.currentStatus);
+                    }
+
+                    // 2. Filter by Search Term
+                    if (this.searchTerm.trim() !== '') {
+                        const term = this.searchTerm.toLowerCase();
+                        filtered = filtered.filter(contact => {
+                            return (contact.name && contact.name.toLowerCase().includes(term)) ||
+                                   (contact.surname && contact.surname.toLowerCase().includes(term)) ||
+                                   (contact.agency && contact.agency.toLowerCase().includes(term));
+                        });
+                    }
+                    
+                    return filtered;
+                },
+                
+                // Function to update the message editor when template changes
+                updateMessageContent() {
+                    if (this.currentTemplateKey === 'event1WinWin') {
+                        this.messageContent = this.templates.event1WinWin;
+                    } else if (this.currentTemplateKey === 'recruit') {
+                        this.messageContent = this.templates.recruit;
+                    } else {
+                        this.messageContent = this.templates.custom;
+                    }
+                },
+
+                // Function to generate the WhatsApp link and open it
+                sendMessage(contact) {
+                    let msg = this.messageContent;
+                    
+                    // Replace placeholders
+                    msg = msg.replace(/\[NAME\]/g, contact.name);
+                    
+                    // Clean the cell number (remove dashes, spaces)
+                    const cleanCell = (contact.cell || '').replace(/[^0-9+]/g, '');
+                    
+                    if (!cleanCell) {
+                        // Using a more visible modal for errors
+                        alert('Error: Contact has no valid cell number.');
+                        return;
+                    }
+
+                    // Encode the message for a URL
+                    const encodedMsg = encodeURIComponent(msg);
+                    
+                    const url = `https://web.whatsapp.com/send?phone=${cleanCell}&text=${encodedMsg}`;
+                    
+                    // Open in a new tab
+                    window.open(url, '_blank');
+                    
+                    // Update last contact date
+                    this.updateLastContact(contact);
+                },
+
+                // Function to update last contact date
+                updateLastContact(contact) {
+                    contact.lastContact = new Date().toLocaleDateString('en-ZA'); // e.g., 2025/11/02
+                    // Also save this new date back to the sheet
+                    this.saveContact(contact);
+                },
+
+                // Function to save a contact's changes back to Google Sheet
+                saveContact(contact) {
+                    if (GOOGLE_SCRIPT_URL === 'PASTE_YOUR_GOOGLE_APPS_SCRIPT_URL_HERE') {
+                        console.error('Cannot save: Google Apps Script URL not set.');
+                        return;
+                    }
+                    
+                    console.log('Saving contact:', contact.id);
+
+                    // We use 'no-cors' mode for simple POST requests to Apps Script
+                    // This means we can't read the response, but the data will be sent.
+                    fetch(GOOGLE_SCRIPT_URL, {
+                        method: 'POST',
+                        mode: 'no-cors', 
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        // We must send the data as a string
+                        body: JSON.stringify(contact)
+                    })
+                    .then(() => {
+                        console.log('Save request sent for ID:', contact.id);
+                        // You could add a small "Saved!" toast message here
+                    })
+                    .catch(err => {
+                        // This error handler might not catch all issues in 'no-cors' mode
+                        console.error('Error sending save request:', err);
+                    });
+                }
+            }
+        }
+    </script>
+</body>
+</html>
+
